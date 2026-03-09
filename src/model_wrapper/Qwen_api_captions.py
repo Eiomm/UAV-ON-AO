@@ -1,13 +1,8 @@
 import base64
-from io import BytesIO
 import traceback
-from PIL import Image
 import json
-import time
-from openai import AsyncOpenAI
+import os
 from openai import OpenAI
-from dashscope import MultiModalConversation
-import asyncio
 
 
 
@@ -54,34 +49,54 @@ def generate_caption(image_file, temperature=0.7):
             IMPORTANT INSTRUCTIONS:
             - You must respond **only in valid JSON format**.
             - Do **not** include any extra explanation, commentary, markdown formatting, or newlines.
-            - The response must be a **single-line JSON object**, not a stringified object or list.
+            - The response must be a **single-line JSON array**, not a stringified object.
     """
 
-
     captions = []
-    user_content = []
+    user_content = [{"type": "text", "text": f"Please caption exactly {n} images and return JSON array only."}]
     for img_b64 in image_file:
-            user_content.append({'image': 'data:image/png;base64,' + img_b64})
-    messages = [{"role": "system",
-                "content": [system_prompt]},
-                {'role':'user','content': user_content}]
+        user_content.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": "data:image/png;base64," + img_b64},
+            }
+        )
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_content},
+    ]
 
     try:
-        response = MultiModalConversation.call(
-            api_key="sk-080736fa4a9a4dcca9f4b1bfee5d3fd1",  # 替换为你的 qwen-api
-            model='qwen-vl-max',
-            messages=messages
+        api_key = os.getenv("SILICONFLOW_VL_API_KEY") or os.getenv("OPENAI_API_KEY")
+        base_url = os.getenv("SILICONFLOW_BASE_URL") or os.getenv("OPENAI_BASE_URL")
+        model = os.getenv("SILICONFLOW_VL_MODEL") or os.getenv("OPENAI_VL_MODEL") or "Qwen/Qwen3-VL-32B-Instruct"
+
+        if not api_key:
+            raise RuntimeError("Missing API key: set SILICONFLOW_VL_API_KEY or OPENAI_API_KEY")
+
+        client_kwargs = {"api_key": api_key}
+        if base_url:
+            client_kwargs["base_url"] = base_url
+        client = OpenAI(**client_kwargs)
+
+        response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature,
         )
 
-        # 检查响应是否为空或结构异常
-        if not response or "output" not in response:
-            raise RuntimeError("DashScope API response is None or missing 'output'")
+        if not response or not response.choices:
+            raise RuntimeError("Vision API response is empty")
 
-        # 尝试提取文本内容
-        raw = response["output"]["choices"][0]["message"].content[0]["text"].strip()
+        raw = (response.choices[0].message.content or "").strip()
+        if raw.startswith("```"):
+            raw = raw.strip("`")
+            if raw.lower().startswith("json"):
+                raw = raw[4:].strip()
 
-        # 解析 JSON 格式
         captions = json.loads(raw)
+        if not isinstance(captions, list):
+            raise ValueError(f"Expected JSON list captions, got: {type(captions)}")
 
         if len(captions) != len(image_file):
             raise ValueError(
@@ -93,5 +108,4 @@ def generate_caption(image_file, temperature=0.7):
     except Exception as e:
         print("[generate_caption] Failed to get or parse caption:")
         traceback.print_exc()
-        # 返回默认描述（防止程序崩溃）
         return ["Description time out. [ServerError]"] * len(image_file)

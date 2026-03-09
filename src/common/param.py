@@ -42,7 +42,7 @@ class Param:
         self.parser.add_argument("--simulator_tool_port", type=int, default=31000, help="simulator_tool port")
         self.parser.add_argument("--dataset_path", type=str, default='../DATA/SeenThings.json', help="path to the dataset")
         self.parser.add_argument("--is_fixed", type=str2bool, default=True, help="whether to use fixed action step size")
-        self.parser.add_argument("--gpu_id", type=int, default=0)
+        self.parser.add_argument("--gpu_id", type=str, default="0")
         self.parser.add_argument("--generation_model_path", type=str, default='Qwen/Qwen2.5-VL-7B-Instruct')
         self.parser.add_argument("--eval_save_path", type=str, default='./logs/eval', help="path to save the results")
 

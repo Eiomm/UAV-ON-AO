@@ -10,6 +10,7 @@ import numpy as np
 import cv2
 import math
 import os,sys
+import socket
 
 import tqdm
 
@@ -107,6 +108,7 @@ class AirVLNSimulatorClientTool:
         self.machines_info = copy.deepcopy(machines_info)
         self.socket_clients = []
         self.airsim_clients = [[None for _ in list(item['open_scenes'])] for item in machines_info ]
+        self.airsim_endpoints = [[None for _ in list(item['open_scenes'])] for item in machines_info ]
         self.airsim_ports = []
         self.airsim_ip = '127.0.0.1'
         self._init_check()
@@ -129,25 +131,66 @@ class AirVLNSimulatorClientTool:
             return False
 
     def _confirmConnection(self) -> bool:
+        max_retry = int(os.getenv('AIRSIM_CONFIRM_RETRY', '60'))
+        retry_sleep = float(os.getenv('AIRSIM_CONFIRM_SLEEP_SEC', '1.5'))
+
         for index_1, _ in enumerate(self.airsim_clients):
             for index_2, _ in enumerate(self.airsim_clients[index_1]):
-                if self.airsim_clients[index_1][index_2] is not None:
-                    confirmed = False
-                    count = 0
-                    while not confirmed and count < 30:
-                        try:
-                            self.airsim_clients[index_1][index_2].confirmConnection()                            
-                            self.airsim_clients[index_1][index_2].enableApiControl(True)                           
-                            self.airsim_clients[index_1][index_2].armDisarm(True)
-                            self.airsim_clients[index_1][index_2].takeoffAsync()
-                            confirmed = True
-                        except Exception as e:
-                            time.sleep(1)
-                            print('failed', e)
-                            count += 1
-                            pass
-        
-        return confirmed
+                client = self.airsim_clients[index_1][index_2]
+                if client is None:
+                    continue
+
+                confirmed = False
+                for count in range(max_retry):
+                    try:
+                        client.confirmConnection()
+                        client.enableApiControl(True)
+                        client.armDisarm(True)
+                        confirmed = True
+                        break
+                    except Exception as e:
+                        print('failed', e)
+                        # msgpackrpc transport may become invalid during early startup;
+                        # rebuild the client and continue retries.
+                        endpoint = self.airsim_endpoints[index_1][index_2]
+                        if endpoint is not None:
+                            ip, port = endpoint
+                            try:
+                                self.airsim_clients[index_1][index_2] = airsim.MultirotorClient(
+                                    ip=ip,
+                                    port=port,
+                                    timeout_value=300
+                                )
+                                client = self.airsim_clients[index_1][index_2]
+                            except Exception as recreate_e:
+                                logger.warning(f'recreate airsim client failed: {recreate_e}')
+                        time.sleep(retry_sleep)
+
+                if not confirmed:
+                    logger.error(
+                        f'AirSim connection failed at machine={index_1}, scene_idx={index_2} after {max_retry} retries.'
+                    )
+                    return False
+
+        return True
+
+    def _wait_for_port_ready(self, ip: str, port: int, timeout_sec: float, interval_sec: float) -> bool:
+        deadline = time.time() + timeout_sec
+        while time.time() < deadline:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(min(2.0, interval_sec))
+            try:
+                if sock.connect_ex((ip, int(port))) == 0:
+                    return True
+            except Exception:
+                pass
+            finally:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+            time.sleep(interval_sec)
+        return False
 
     def _closeSocketConnection(self) -> None:
         socket_clients = self.socket_clients
@@ -171,6 +214,7 @@ class AirVLNSimulatorClientTool:
                         pass
 
         self.airsim_clients = [[None for _ in list(item['open_scenes'])] for item in self.machines_info]
+        self.airsim_endpoints = [[None for _ in list(item['open_scenes'])] for item in self.machines_info]
         return
 
     def run_call(self, airsim_timeout: int=300) -> None:
@@ -202,7 +246,14 @@ class AirVLNSimulatorClientTool:
             
             assert len(result[1]) == 2, '打开场景失败'
             print('waiting for airsim connection...')
-            time.sleep(3 * len(self.machines_info[index]['open_scenes']) + 15)
+            startup_wait = int(
+                os.getenv(
+                    'AIRSIM_STARTUP_WAIT_SEC',
+                    str(3 * len(self.machines_info[index]['open_scenes']) + 15)
+                )
+            )
+            logger.info(f'AirSim startup fixed wait: {startup_wait}s')
+            time.sleep(startup_wait)
             ip = result[1][0]
             ports = result[1][1]
             if isinstance(ip, bytes):
@@ -211,11 +262,23 @@ class AirVLNSimulatorClientTool:
             self.airsim_ports = ports
             assert str(ip) == str(socket_client.address._host), '打开场景失败'
             assert len(ports) == len(self.machines_info[index]['open_scenes']), '打开场景失败'
+
+            port_ready_timeout = float(os.getenv('AIRSIM_PORT_READY_TIMEOUT_SEC', '120'))
+            port_ready_interval = float(os.getenv('AIRSIM_PORT_READY_INTERVAL_SEC', '1.0'))
+            logger.info(
+                f'AirSim port readiness wait: timeout={port_ready_timeout}s, interval={port_ready_interval}s'
+            )
+
             for i, port in enumerate(ports):
                 if self.machines_info[index]['open_scenes'][i] is None:
                     self.airsim_clients[index][i] = None
+                    self.airsim_endpoints[index][i] = None
                 else:  
+                    logger.info(f'Waiting for AirSim port ready: {ip}:{int(port)}')
+                    if not self._wait_for_port_ready(ip, int(port), port_ready_timeout, port_ready_interval):
+                        raise Exception(f'AirSim port not ready: {ip}:{port}')
                     self.airsim_clients[index][i] = airsim.MultirotorClient(ip=ip, port=port, timeout_value=airsim_timeout)
+                    self.airsim_endpoints[index][i] = (ip, int(port))
 
             logger.info(f'打开场景完毕，机器{index}: {socket_client.address._host}:{socket_client.address._port}')
             return ports

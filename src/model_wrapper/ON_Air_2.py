@@ -22,7 +22,19 @@ class ONAir(BaseModelWrapper):
     def __init__(self, fixed, batch_size):
         super().__init__()
         self.fixed = fixed
-        self.gpt_client = AsyncClient()
+        api_key = os.getenv("OPENAI_API_KEY") or os.getenv("SILICONFLOW_TEXT_API_KEY")
+        base_url = os.getenv("OPENAI_BASE_URL") or os.getenv("SILICONFLOW_BASE_URL")
+        self.text_model = os.getenv("OPENAI_TEXT_MODEL") or os.getenv("SILICONFLOW_TEXT_MODEL") or "gpt-4.1-mini"
+
+        if not api_key:
+            raise RuntimeError(
+                "Missing API key: set OPENAI_API_KEY or SILICONFLOW_TEXT_API_KEY in your environment."
+            )
+
+        client_kwargs = {"api_key": api_key}
+        if base_url:
+            client_kwargs["base_url"] = base_url
+        self.gpt_client = AsyncClient(**client_kwargs)
         self.start_position = [[] for _ in range(batch_size)]
         self.start_yaw = [0 for _ in range(batch_size)]
         self.current_poses = [[] for _ in range(batch_size)]
@@ -164,7 +176,7 @@ class ONAir(BaseModelWrapper):
     
     async def unfixed_single_call(self, conversation):
         resp = await self.gpt_client.chat.completions.create(
-            model='gpt-4.1-mini',
+            model=self.text_model,
             messages=conversation
         )
         text = resp.choices[0].message.content.strip()
@@ -179,7 +191,7 @@ class ONAir(BaseModelWrapper):
     async def fixed_single_call(self, conversation):
         
         resp = await self.gpt_client.chat.completions.create(
-            model='gpt-4.1-mini',
+            model=self.text_model,
             messages=conversation
         )
         action = resp.choices[0].message.content.strip().strip('\'"')

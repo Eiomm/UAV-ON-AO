@@ -204,7 +204,11 @@ class AirVLNENV:
             delta = min(self.batch_size, item['MAX_SCENE_NUM'], len(using_map_list)-ix)
             machines_info[index]['open_scenes'] = using_map_list[ix : ix + delta]
             
-            machines_info[index]['gpus'] = [args.gpu_id] * len(machines_info[index]['open_scenes'])
+            gpu_ids = [int(g) for g in str(args.gpu_id).split(',') if str(g).strip() != '']
+            if len(gpu_ids) == 0:
+                gpu_ids = [0]
+            n = len(machines_info[index]['open_scenes'])
+            machines_info[index]['gpus'] = [gpu_ids[i % len(gpu_ids)] for i in range(n)]
             ix += delta
 
         cnt = 0

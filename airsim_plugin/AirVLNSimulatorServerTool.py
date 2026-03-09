@@ -369,6 +369,15 @@ class EventHandler(object):
     def ping(self) -> bool:
         return True
 
+    def _wait_port_ready(self, port: int, timeout_sec: float = 60.0, sleep_sec: float = 1.0) -> bool:
+        deadline = time.time() + timeout_sec
+        while time.time() < deadline:
+            pid = FromPortGetPid(port)
+            if pid is not None and isinstance(pid, int):
+                return True
+            time.sleep(sleep_sec)
+        return False
+
 
     def _open_scenes(self, ip: str , scen_id_gpu_list: list):
         print(
@@ -426,6 +435,8 @@ class EventHandler(object):
                 env_info = env_exec_path_dict.get(scen_id)
                 
         p_s = []
+        launch_logs_dir = CWD_DIR / 'scene_logs'
+        os.makedirs(str(launch_logs_dir), exist_ok=True)
         for index, (scen_id, gpu_id) in enumerate(scen_id_gpu_list):
             # airsim settings 4
             airsim_settings = create_drones()
@@ -440,8 +451,12 @@ class EventHandler(object):
             if choose_env_exe_paths[index] is None:
                 p_s.append(None)
                 continue
+            elif not os.path.exists(choose_env_exe_paths[index]):
+                print(f"{choose_env_exe_paths[index]} not found ! failed to open scene.")
+                p_s.append(None)
+                continue
             else:
-                subprocess_execute = "bash {}  -RenderOffscreen -NoSound -NoVSync -GraphicsAdapter={} --settings={}".format(
+                subprocess_execute = "bash '{}'  -RenderOffscreen -NoSound -NoVSync -GraphicsAdapter={} --settings='{}'".format(
                     choose_env_exe_paths[index],
                     gpu_id,
                     str(CWD_DIR / 'settings' / str(ports[index]) / 'settings.json'),
@@ -450,9 +465,17 @@ class EventHandler(object):
                 print(subprocess_execute)
 
                 try:
+                    log_path = launch_logs_dir / f"scene_{ports[index]}.log"
+                    log_f = open(str(log_path), 'a', encoding='utf-8')
+                    log_f.write("\n========== launch at {} ==========".format(
+                        str(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()))
+                    ))
+                    log_f.write("\n")
+                    log_f.write(subprocess_execute + "\n")
+                    log_f.flush()
                     p = subprocess.Popen(
                         subprocess_execute,
-                        stdin=None, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+                        stdin=None, stdout=log_f, stderr=subprocess.STDOUT,
                         shell=True,
                     )
                     p_s.append(p)
@@ -466,7 +489,19 @@ class EventHandler(object):
                     return False, None
                 except:
                     return False, None
-        time.sleep(10)
+        time.sleep(3)
+
+        server_port_ready_timeout = float(os.getenv('AIRSIM_SERVER_PORT_READY_TIMEOUT_SEC', '90'))
+        server_port_ready_interval = float(os.getenv('AIRSIM_SERVER_PORT_READY_INTERVAL_SEC', '1'))
+        for port in ports:
+            if not self._wait_port_ready(
+                port=port,
+                timeout_sec=server_port_ready_timeout,
+                sleep_sec=server_port_ready_interval,
+            ):
+                print(f"port start failed: {port}, timeout={server_port_ready_timeout}s")
+                return False, None
+
         self.scene_used_ports += copy.deepcopy(ports)
         
         print("finished", ip)
@@ -481,8 +516,10 @@ class EventHandler(object):
         env_info = env_exec_path_dict.get(scene_id)
         env_path = os.path.join(args.root_path, env_info['exec_path'], env_info['bash_name'] + '.sh')
     
-
-        subprocess_execute = "bash {} -RenderOffscreen -NoSound -NoVSync -GraphicsAdapter={} -settings={} ".format(
+        if not os.path.exists(env_path):
+            print(f"{env_path} not found ! failed to reopen scene.")
+            return
+        subprocess_execute = "bash '{}' -RenderOffscreen -NoSound -NoVSync -GraphicsAdapter={} -settings='{}'".format(
                     env_path,
                     gpu_id,
                     str(CWD_DIR / 'settings' / str(port) / 'settings.json'),
@@ -593,7 +630,7 @@ if __name__ == '__main__':
     parser.add_argument(
         "--root_path",
         type=str,
-        default="/home/syx/Desktop/UAV/UAV_ON/ENVS",
+        default="/hpc2hdd/home/jwang544/jhspoolers/UAVON/TEST_ENVS",
         help='root dir for env path'
     ) 
     args = parser.parse_args()
