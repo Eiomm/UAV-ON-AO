@@ -228,17 +228,27 @@ class VectorEnvUtil:
         if self._is_closed:
             return
 
-        for read_fn in self._connection_read_fns:
-            if read_fn.is_waiting:
-                read_fn()
-                
-        for write_fn in self._connection_write_fns:
-            write_fn((COMMAND_CLOSE, ''))
+        try:
+            for read_fn in self._connection_read_fns:
+                if read_fn.is_waiting:
+                    try:
+                        read_fn()
+                    except Exception:
+                        pass
 
-        self._is_closed = True
+            for write_fn in self._connection_write_fns:
+                try:
+                    write_fn((COMMAND_CLOSE, ''))
+                except (BrokenPipeError, EOFError, OSError):
+                    pass
+        finally:
+            self._is_closed = True
 
     def __del__(self):
-        self.close()
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def __enter__(self):
         return self

@@ -211,6 +211,19 @@ env_exec_path_dict = {
     }
 }
 
+env_exec_path_dict.update({
+    'BrushifyUrban_TrainSets': env_exec_path_dict['BrushifyUrban_test'],
+    'CabinLake_TrainSets': env_exec_path_dict['CabinLake_test'],
+    'CityPark_TrainSets': env_exec_path_dict['CityPark_test'],
+    'DownTown_train': env_exec_path_dict['DownTown_test'],
+    'ModularNeighborhood_TrainSets': env_exec_path_dict['ModularNeighborhood_test'],
+    'Slum_train': env_exec_path_dict['Slum_test'],
+    'UrbanJapan_TrainSets': env_exec_path_dict['UrbanJapan_test'],
+    'Venice_train': env_exec_path_dict['Venice_test'],
+    'WesternTown_train': env_exec_path_dict['WesternTown_test'],
+    'WinterTown_train': env_exec_path_dict['WinterTown_test'],
+})
+
 def create_drones(drone_num_per_env=1, show_scene=False, uav_mode=True) -> dict:
     airsim_settings = copy.deepcopy(AIRSIM_SETTINGS_TEMPLATE)
     return airsim_settings
@@ -651,4 +664,3 @@ if __name__ == '__main__':
 
     addr, server, thread = serve()
     print(f"start listening \t{addr._host}:{addr._port}")
-

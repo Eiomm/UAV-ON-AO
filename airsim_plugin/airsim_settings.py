@@ -1,6 +1,6 @@
 from enum import Enum
 from typing import Dict
-from common.param import args
+from src.common.param import args
 
 
 class Singleton(type):

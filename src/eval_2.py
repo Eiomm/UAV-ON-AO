@@ -7,12 +7,12 @@ import numpy as np
 import random
 import time
 sys.path.append(str(Path(str(os.getcwd())).resolve()))
-from common.param import args
+from src.common.param import args
 from env_uav import AirVLNENV
 from src.closeloop_util import BatchIterator, EvalBatchState, initialize_env_eval
 from utils.logger import logger
-from model_wrapper.base_model import BaseModelWrapper
-from model_wrapper.ON_Air_2 import ONAir
+from src.model_wrapper.base_model import BaseModelWrapper
+from src.model_wrapper.ON_Air_2 import ONAir
 
 def eval(modelWrapper: BaseModelWrapper, env: AirVLNENV ,is_fixed, save_eval_path):
     with torch.no_grad():

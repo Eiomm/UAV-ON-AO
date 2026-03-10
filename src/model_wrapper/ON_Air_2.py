@@ -1,11 +1,11 @@
-from model_wrapper.base_model import BaseModelWrapper
+from src.model_wrapper.base_model import BaseModelWrapper
 from airsim_plugin.airsim_settings import AirsimActionSettings
 #from model_wrapper.Qwen_api_captions_2 import generate_caption, encode_image
-from model_wrapper.Qwen_api_captions import generate_caption, encode_image
+from src.model_wrapper.Qwen_api_captions import generate_caption, encode_image
 from openai import AsyncClient
 from io import BytesIO
 from src.common.param import args
-from common.prompts import fixed_system_prompt, fixed_user_prompt_template, unfixed_system_prompt, unfixed_user_prompt_template
+from src.common.prompts import fixed_system_prompt, fixed_user_prompt_template, unfixed_system_prompt, unfixed_user_prompt_template
 
 import numpy as np
 import asyncio

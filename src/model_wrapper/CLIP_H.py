@@ -1,4 +1,4 @@
-from model_wrapper.base_model import BaseModelWrapper
+from src.model_wrapper.base_model import BaseModelWrapper
 from PIL import Image
 from transformers import CLIPProcessor, CLIPModel
 from airsim_plugin.airsim_settings import AirsimActionSettings

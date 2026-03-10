@@ -46,7 +46,7 @@ class Param:
         self.parser.add_argument("--generation_model_path", type=str, default='Qwen/Qwen2.5-VL-7B-Instruct')
         self.parser.add_argument("--eval_save_path", type=str, default='./logs/eval', help="path to save the results")
 
-        self.args = self.parser.parse_args()
+        self.args, _ = self.parser.parse_known_args()
 
 parm = Param()
 args = parm.args

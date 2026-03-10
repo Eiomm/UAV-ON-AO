@@ -8,10 +8,10 @@ import random
 import numpy as np
 
 sys.path.append(str(Path(str(os.getcwd())).resolve()))
-from common.param import args
+from src.common.param import args
 from env_uav import AirVLNENV
 from src.closeloop_util import BatchIterator, EvalBatchState, initialize_env_eval
-from model_wrapper.base_model import BaseModelWrapper
+from src.model_wrapper.base_model import BaseModelWrapper
 from utils.logger import logger
 
 
